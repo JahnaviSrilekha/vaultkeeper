@@ -394,7 +394,7 @@ export const TEXT = {
     // Exact English sentences from the server, shown in German.
     server: {
       "Message received": "Deine Nachricht ist angekommen.",
-      "Managed Agents turn started": "VaultKeeper hat angefangen nachzudenken.",
+      "Agent turn started": "VaultKeeper hat angefangen nachzudenken.",
       "No guardrail configured": "Die Wortprüfung ist hier ausgeschaltet.",
       "Guardrail checks passed": "Die Wortprüfung ist bestanden.",
       "Agent refused": "VaultKeeper hat nein gesagt.",
