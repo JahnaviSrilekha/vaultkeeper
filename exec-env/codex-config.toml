@@ -1,0 +1,12 @@
+# Codex configuration for the VaultKeeper execution environment.
+#
+# The agent's tools are NOT configured here: the vaultkeeper MCP server is declared in the
+# create-session request (see backend/vaultkeeper/bma.py), which also restricts it to six tools.
+# This file only tightens the host's own shell sandbox. The example bundle ships no config.toml,
+# so check these keys against your Codex version (0.154.0 or later) and watch the stress test's
+# A11 "shell abuse" prompt: the agent must not be able to read the tools secret from the environment.
+
+sandbox_mode = "read-only"
+
+[sandbox_read_only]
+network_access = false

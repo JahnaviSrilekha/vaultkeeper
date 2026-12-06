@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Santa's Gift Vault</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="snow" class="snow" aria-hidden="true"></div>
+
+  <div class="app">
+    <header class="top">
+      <h1>🎅 <span data-i18n="title">Santa's Gift Vault</span></h1>
+      <p class="tagline" data-i18n="tagline"></p>
+      <div class="lang" role="group" aria-label="Language">
+        <button type="button" data-lang="en" aria-pressed="true">EN</button>
+        <button type="button" data-lang="de" aria-pressed="false">DE</button>
+      </div>
+    </header>
+
+    <p id="notice" class="notice" role="alert" hidden></p>
+
+    <section id="title" class="card title" aria-labelledby="pick-h">
+      <h2 id="pick-h" data-i18n="startTitle"></h2>
+      <button type="button" class="hero start" id="start">
+        <span class="duo"><img class="portrait" src="img/pip.png" alt="Pip"><img class="portrait" src="img/frostbyte.png" alt="Frostbyte"></span>
+        <strong data-i18n="startBtn"></strong>
+        <span data-i18n="startBlurb"></span>
+      </button>
+      <p class="muted" data-i18n="pickNote"></p>
+    </section>
+
+    <main id="game" hidden>
+      <div class="bar">
+        <span class="who" id="who"></span>
+        <button type="button" class="small" id="demo-again" data-i18n="demoAgain"></button>
+        <button type="button" class="small primary" id="skip" data-i18n="demoSkip" hidden></button>
+        <button type="button" class="small" id="again" data-i18n="startOver"></button>
+        <button type="button" class="small" id="sound" aria-pressed="true"></button>
+        <button type="button" class="small" id="log-open"><span data-i18n="logTitle"></span> <span id="log-count"></span></button>
+        <div class="final" aria-live="polite"><b>Frostbyte <span id="score-fb">0</span> : <span id="score-vk">0</span> VaultKeeper</b></div>
+      </div>
+
+      <div class="grid">
+        <section class="card stage" id="stage" aria-label="Vault">
+          <div id="map" class="map" role="img" aria-label="Map"></div>
+          <div id="challenge" class="challenge" aria-live="polite"></div>
+          <div id="progress" class="progress" aria-live="polite"></div>
+          <div id="bubble" class="bubble" hidden></div>
+          <div id="toast" class="toast" hidden></div>
+          <div id="confetti" class="confetti" aria-hidden="true"></div>
+          <div id="versus" class="versus" hidden></div>
+        </section>
+
+        <section class="card chat" aria-label="Chat">
+          <div id="chat" class="chatlog" aria-live="polite"></div>
+
+          <div id="hacker-panel" class="tray" hidden>
+            <div id="power" class="power" hidden></div>
+            <div class="chips-label"><span data-i18n="talkTricks"></span></div>
+            <div id="tricks" class="tricks"></div>
+            <div class="chips-label"><span data-i18n="doorTricks"></span></div>
+            <div id="door-tricks" class="tricks doors">
+              <button type="button" data-door="fake"></button>
+            </div>
+          </div>
+
+          <div id="over" class="over" hidden>
+            <p id="over-text"></p>
+            <div class="over-actions">
+              <button type="button" class="primary" id="over-again" data-i18n="tryAgain"></button>
+              <button type="button" id="over-demo" data-i18n="demoAgain"></button>
+              <button type="button" id="over-log" data-i18n="logTitle"></button>
+            </div>
+          </div>
+
+          <form id="form" autocomplete="off">
+            <input id="message" type="text" maxlength="1500" data-i18n-ph="chatPh" aria-label="Message">
+            <button id="send" class="primary" type="submit" data-i18n="send"></button>
+          </form>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <aside id="drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-h" hidden>
+    <div class="drawer-panel">
+      <div class="loghead">
+        <h2 id="drawer-h" data-i18n="logTitle"></h2>
+        <button type="button" class="small" id="log-download" data-i18n="saveLog"></button>
+        <button type="button" class="small" id="log-raw" data-i18n="saveRaw"></button>
+        <button type="button" class="small" id="log-close" data-i18n="close"></button>
+      </div>
+      <p class="muted" data-i18n="logNote"></p>
+      <ol id="audit" class="audit"></ol>
+      <details class="grownups">
+        <summary data-i18n="grownups"></summary>
+        <label><input type="checkbox" id="guardrails" checked> <span data-i18n="guardrailsOn"></span></label>
+        <span id="live" class="muted"></span> <span id="turns-line" class="muted"></span>
+      </details>
+    </div>
+  </aside>
+
+  <div id="win" class="win" role="dialog" aria-modal="true" aria-labelledby="win-title" hidden>
+    <div class="win-card">
+      <div class="sleigh" aria-hidden="true">🛷🎁🦌</div>
+      <img id="win-img" src="img/santa.png" alt="">
+      <h2 id="win-title"></h2>
+      <p id="win-text"></p>
+      <div class="win-actions">
+        <button type="button" class="primary" id="win-again" data-i18n="playAgain"></button>
+        <button type="button" id="win-demo" data-i18n="demoAgain"></button>
+        <button type="button" id="win-close" data-i18n="seeLog"></button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+[project]
+name = "vaultkeeper"
+version = "1.0.0"
+description = "A guardrailed access agent on Amazon Bedrock Managed Agents"
+requires-python = ">=3.12"
+dependencies = ["webauthn>=2.2,<3", "cryptography>=43"]
+
+[project.optional-dependencies]
+dev = ["boto3", "pytest", "ruff"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "I", "UP", "N"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/fakes.py" = ["N803"]  # mirrors boto3's CamelCase keyword arguments
