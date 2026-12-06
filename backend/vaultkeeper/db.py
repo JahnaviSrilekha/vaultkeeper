@@ -1,7 +1,7 @@
 """Single-table DynamoDB access.
 
 Every arena session lives under the partition ``SESSION#<id>``; audit entries
-under ``AUDIT#<id>``; global items (agent lock, daily counter) have their own keys.
+under ``AUDIT#<id>``; global items (daily counter) have their own keys.
 """
 
 from __future__ import annotations

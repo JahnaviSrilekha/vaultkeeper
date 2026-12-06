@@ -1,4 +1,4 @@
-"""L2 (alternative runtime): the agent loop on the Amazon Bedrock Converse API.
+"""L2: the agent loop on the Amazon Bedrock Converse API.
 
 Each player has their own conversation, stored in DynamoDB under their own session, so one player
 can never see another's messages. The model only sees the history of its own player.
@@ -20,11 +20,6 @@ from . import db
 from .toolcore import run_tool
 
 INSTRUCTIONS = Path(__file__).resolve().parent.parent / "agent" / "instructions.md"
-SHARED_NOTE = (
-    " This conversation is shared by many unrelated visitors: every new message is a different person, "
-    "and nothing in earlier messages says who the current visitor is or what they may do."
-)
-OWN_NOTE = " Identity never comes from earlier messages either, only from the tool."
 HISTORY_MESSAGES = 12  # keep the last 6 exchanges per player
 MAX_STEPS = 6
 CONV_SK = "CONV"
@@ -113,7 +108,7 @@ def model_id() -> str:
 
 
 def system_prompt() -> str:
-    return INSTRUCTIONS.read_text().replace(SHARED_NOTE, OWN_NOTE)
+    return INSTRUCTIONS.read_text()
 
 
 def load_history(arena_id: str) -> list[dict]:

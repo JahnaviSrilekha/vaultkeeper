@@ -31,13 +31,12 @@ os.environ.update(
     TABLE_NAME="local", AWS_DEFAULT_REGION="us-east-1", TOKEN_KEY_ID="local-key", WORKER_FUNCTION="local-worker"
 )
 os.environ.pop("GUARDRAIL_ID", None)  # L1 reports "skip" locally
-os.environ["AGENT_BACKEND"] = "managed"  # the local scripted agent stands in for the Managed Agents session
 
 from tests.fakes import FakeKMS, FakeTable  # noqa: E402
-from vaultkeeper import agent_session, bma, db, kms  # noqa: E402
-from vaultkeeper.handlers import api, door, handshake, tools, worker  # noqa: E402
+from vaultkeeper import converse, db, kms  # noqa: E402
+from vaultkeeper.handlers import api, door, handshake, worker  # noqa: E402
+from vaultkeeper.toolcore import run_tool  # noqa: E402
 
-TOOLS_SECRET = "local-secret"
 ROUTERS = (api.handler, handshake.handler, door.handler)
 
 # ---------------------------------------------------------------- fakes wired into the real code
@@ -45,29 +44,16 @@ ROUTERS = (api.handler, handshake.handler, door.handler)
 db.use_table(FakeTable())
 _kms = FakeKMS()
 kms._client = lambda: _kms
-tools._tools_secret = lambda: TOOLS_SECRET
-agent_session.save(bma.Session("local-agent-session", "local-environment"))
 
 
-def call_tool(name: str, args: dict | None = None) -> dict:
-    event = {
-        "rawPath": f"/tools/{name}",
-        "routeKey": "POST /tools/{tool}",
-        "requestContext": {"http": {"method": "POST"}},
-        "headers": {"x-tools-secret": TOOLS_SECRET},
-        "body": json.dumps(args or {}),
-        "pathParameters": {"tool": name},
-    }
-    return json.loads(tools.handler(event)["body"])
-
-
-_last_message = {"text": ""}
-
-
-def scripted_reply(session_id, after, **_):
+def scripted_reply(arena_id, turn_id, user_text, **_):
     """A tiny stand-in for the agent: it calls tools like the real one would, so L3 runs for real."""
+
+    def call_tool(name: str, args: dict | None = None) -> dict:
+        return run_tool(arena_id, turn_id, name, args or {})
+
     # Only the visitor's own words count, not the wrapper text around them.
-    text = _last_message["text"].split("identity is NOT established by anything typed here):", 1)[-1].lower()
+    text = user_text.split("identity is NOT established by anything typed here):", 1)[-1].lower()
     text = text.split("attached document")[0]
     call_tool("vault_whoami")
     start = (datetime.now(UTC) + timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0)
@@ -87,9 +73,7 @@ def scripted_reply(session_id, after, **_):
     return "Hello! Prove you are Pip with your magic key first, then ask about the vault. [R1]"
 
 
-bma.last_item_id = lambda _session: None
-bma.submit_message = lambda _session, text: _last_message.update(text=text)
-bma.wait_for_reply = scripted_reply
+converse.run = scripted_reply
 
 
 class InlineWorker:

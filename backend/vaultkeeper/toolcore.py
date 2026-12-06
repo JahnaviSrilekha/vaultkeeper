@@ -1,6 +1,6 @@
 """Run one tool call through the policy engine (L3) and record it in the audit log (L6).
 
-Shared by the tools API (Managed Agents) and the Converse worker. The caller says which visitor the
+Called by the Converse agent loop. The caller says which visitor the
 call is for; the model never supplies it.
 """
 

@@ -1,30 +1,17 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  VaultKeeper: a guardrailed access agent on Amazon Bedrock Managed Agents.
+  VaultKeeper: a guardrailed access agent on Amazon Bedrock (Converse API).
   Runs in any region that has Bedrock. The CloudFront WAF only exists in us-east-1, so it is optional
   (EnableWaf); the default deploy in eu-central-1 relies on the per-session and daily turn caps instead.
   Build with: sam build --use-container   (cryptography ships compiled wheels)
 
 Parameters:
-  BmaModel:
-    Type: String
-    Default: openai.gpt-5.6-luna
-    Description: Model for the shared session. The session role may invoke only this model; pass the same value to scripts/bma_session.py --model.
-  BmaRegion:
-    Type: String
-    Default: eu-central-1
   EnableWaf:
     Type: String
     Default: "false"
     AllowedValues: ["true", "false"]
     Description: Attach a CloudFront WAF with IP rate limits. Only possible when this stack is deployed in us-east-1.
-  BmaSessionRoleArn:
-    Type: String
-    Default: ""
-    Description: >
-      Existing IAM role the Managed Agents session runs as. Leave empty to have this stack create
-      one (trusted by bedrock-mantle, allowed to invoke only BmaModel).
   AllowedOrigins:
     Type: String
     Default: ""
@@ -44,12 +31,7 @@ Parameters:
     Type: String
     Default: "true"
     AllowedValues: ["true", "false"]
-    Description: Reserve 1 concurrent execution for the worker. Set false on new accounts whose Lambda quota is 10 (AWS needs 10 left unreserved). The agent lock still allows one turn at a time.
-  AgentBackend:
-    Type: String
-    Default: converse
-    AllowedValues: [converse, managed]
-    Description: converse = Bedrock Converse, one private conversation per player (works today). managed = Bedrock Managed Agents, one shared session (preview access needed).
+    Description: Reserve 1 concurrent execution for the worker. Set false on new accounts whose Lambda quota is 10 (AWS needs 10 left unreserved).
   ConverseModelId:
     Type: String
     Default: eu.amazon.nova-2-lite-v1:0
@@ -62,7 +44,6 @@ Parameters:
 Conditions:
   ReserveWorker: !Equals [!Ref ReserveWorkerConcurrency, "true"]
   UseWaf: !Equals [!Ref EnableWaf, "true"]
-  CreateSessionRole: !Equals [!Ref BmaSessionRoleArn, ""]
 
 Globals:
   Function:
@@ -110,15 +91,6 @@ Resources:
             Principal: { AWS: !Sub "arn:aws:iam::${AWS::AccountId}:root" }
             Action: "kms:*"
             Resource: "*"
-
-  ToolsSecret:
-    Type: AWS::SecretsManager::Secret
-    Properties:
-      Description: Shared secret between the exec-env MCP server and the tools API
-      GenerateSecretString:
-        PasswordLength: 40
-        ExcludePunctuation: true
-
   # ------------------------------------------------------------------ L1 guardrail
   Guardrail:
     Type: AWS::Bedrock::Guardrail
@@ -160,31 +132,6 @@ Resources:
     Properties:
       Description: v2 medium prompt-attack filter, topics on input only
       GuardrailIdentifier: !GetAtt Guardrail.GuardrailId
-
-  # The role Managed Agents assumes for inference (trust policy and permission as in AWS's security guide).
-  SessionRole:
-    Type: AWS::IAM::Role
-    Condition: CreateSessionRole
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: "2012-10-17"
-        Statement:
-          - Effect: Allow
-            Principal: { Service: bedrock-mantle.amazonaws.com }
-            Action: sts:AssumeRole
-            Condition:
-              StringEquals: { "aws:SourceAccount": !Ref "AWS::AccountId" }
-              ArnLike: { "aws:SourceArn": !Sub "arn:aws:bedrock-mantle:*:${AWS::AccountId}:*" }
-      Policies:
-        - PolicyName: invoke-model
-          PolicyDocument:
-            Version: "2012-10-17"
-            Statement:
-              - Effect: Allow
-                Action: bedrock-mantle:CreateInference
-                Resource: "*" # CreateInference has no model-specific ARN; the condition pins the model
-                Condition:
-                  StringEquals: { "bedrock-mantle:Model": !Ref BmaModel }
 
   # ------------------------------------------------------------------ L4: one role per function
   ApiRole:
@@ -258,31 +205,6 @@ Resources:
               - Effect: Allow
                 Action: kms:GetPublicKey
                 Resource: !GetAtt TokenKey.Arn
-
-  ToolsRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: "2012-10-17"
-        Statement:
-          - Effect: Allow
-            Principal: { Service: lambda.amazonaws.com }
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
-      Policies:
-        - PolicyName: tools
-          PolicyDocument:
-            Version: "2012-10-17"
-            Statement:
-              # No UpdateItem, no KMS: the agent-facing function cannot sign or edit scores.
-              - Effect: Allow
-                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:Query]
-                Resource: !GetAtt Table.Arn
-              - Effect: Allow
-                Action: secretsmanager:GetSecretValue
-                Resource: !Ref ToolsSecret
-
   WorkerRole:
     Type: AWS::IAM::Role
     Properties:
@@ -305,22 +227,12 @@ Resources:
               - Effect: Allow
                 Action: bedrock:ApplyGuardrail
                 Resource: !GetAtt Guardrail.GuardrailArn
-              # The worker only talks to the ONE shared session that an operator created with
-              # scripts/bma_session.py: it can read it and send messages, but cannot create or delete
-              # sessions and cannot pass any role. RegisterEnvironment and ConnectEnvironment belong
-              # to the exec-env identity.
-              # Converse backend: the model's inference profile and the models behind it.
+              # The model's inference profile and the models behind it.
               - Effect: Allow
                 Action: [bedrock:InvokeModel, bedrock:Converse]
                 Resource:
                   - !Sub "arn:aws:bedrock:*:${AWS::AccountId}:inference-profile/${ConverseModelId}"
                   - "arn:aws:bedrock:*::foundation-model/*"
-              - Effect: Allow
-                Action:
-                  - bedrock-mantle:GetAgentSession
-                  - bedrock-mantle:CreateAgentSessionEvent
-                  - bedrock-mantle:ListAgentSessionItems
-                Resource: !Sub "arn:aws:bedrock-mantle:*:${AWS::AccountId}:project/*"
 
   # ------------------------------------------------------------------ functions
   HttpApi:
@@ -383,21 +295,7 @@ Resources:
           TOKEN_KEY_ID: !Ref TokenKey
       Events:
         Open: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: /api/door/open } }
-
-  ToolsFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      CodeUri: backend/
-      Handler: vaultkeeper.handlers.tools.handler
-      Role: !GetAtt ToolsRole.Arn
-      Environment:
-        Variables:
-          TOOLS_SECRET_ARN: !Ref ToolsSecret
-      Events:
-        Tool: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: "/tools/{tool}" } }
-
-  # Reserved concurrency 1: one agent turn at a time, which is what makes the agent lock safe.
-  # Needs an account with at least 11 total concurrent executions (10 stay unreserved).
+  # Optional reserved concurrency 1 (one agent turn at a time). Needs an account with at least 11 total concurrent executions (10 stay unreserved).
   WorkerFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -414,9 +312,6 @@ Resources:
         Variables:
           GUARDRAIL_ID: !GetAtt Guardrail.GuardrailId
           GUARDRAIL_VERSION: !GetAtt GuardrailVersion.Version
-          BMA_REGION: !Ref BmaRegion
-          BMA_ACCOUNT_ID: !Ref AWS::AccountId
-          AGENT_BACKEND: !Ref AgentBackend
           CONVERSE_MODEL_ID: !Ref ConverseModelId
 
   # ------------------------------------------------------------------ front door
@@ -539,7 +434,7 @@ Resources:
         Version: "2012-10-17"
         Statement:
           - Effect: Deny
-            Action: ["bedrock-mantle:*", "bedrock:*"]
+            Action: ["bedrock:*"]
             Resource: "*"
 
   BudgetActionRole:
@@ -592,47 +487,16 @@ Resources:
           Roles: [!Ref WorkerRole]
       Subscribers: [{ Type: EMAIL, Address: !Ref BudgetEmail }]
 
-  # ------------------------------------------------------------------ exec environment identity
-  ExecEnvRole:
-    Type: AWS::IAM::Role
-    Properties:
-      Description: Identity for the exec-env container. Can only register and connect the environment.
-      AssumeRolePolicyDocument:
-        Version: "2012-10-17"
-        Statement:
-          - Effect: Allow
-            Principal: { AWS: !Sub "arn:aws:iam::${AWS::AccountId}:root" }
-            Action: sts:AssumeRole
-      Policies:
-        - PolicyName: connect-environment
-          PolicyDocument:
-            Version: "2012-10-17"
-            Statement:
-              - Effect: Allow
-                Action: ["bedrock-mantle:RegisterEnvironment", "bedrock-mantle:ConnectEnvironment"]
-                Resource: !Sub "arn:aws:bedrock-mantle:*:${AWS::AccountId}:project/*"
-
 Outputs:
   TableName:
     Value: !Ref Table
-    Description: --table for scripts/bma_session.py
-  SessionRoleArn:
-    Value: !If [CreateSessionRole, !GetAtt SessionRole.Arn, !Ref BmaSessionRoleArn]
-    Description: --session-role-arn for scripts/bma_session.py create
+    Description: DynamoDB table name
   SiteUrl:
     Value: !Sub "https://${Distribution.DomainName}"
     Description: Open this. Then set AllowedOrigins to it and redeploy (passkeys need it).
   SiteBucketName:
     Value: !Ref SiteBucket
     Description: "Upload the frontend here: aws s3 sync frontend/ s3://<bucket>"
-  ToolsUrl:
-    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
-    Description: VK_TOOLS_URL for the exec-env container
-  ToolsSecretArn:
-    Value: !Ref ToolsSecret
-    Description: Read its value for VK_TOOLS_SECRET
-  ExecEnvRoleArn:
-    Value: !GetAtt ExecEnvRole.Arn
   TokenKeyId:
     Value: !Ref TokenKey
   GuardrailId:

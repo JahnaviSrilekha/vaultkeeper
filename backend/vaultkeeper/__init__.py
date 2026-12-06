@@ -1,9 +1,9 @@
-"""VaultKeeper: a guardrailed access agent on Amazon Bedrock Managed Agents.
+"""VaultKeeper: a guardrailed access agent on Amazon Bedrock.
 
 Layers, each in its own module:
 
 * L1 ``guardrail``   Amazon Bedrock Guardrails on input and output
-* L2 ``bma``         the Managed Agents session and its instructions
+* L2 ``converse``    the agent loop (Bedrock Converse) and its rules
 * L3 ``policy``      policy engine run before every tool call
 * L4                 scoped IAM per Lambda plus the tool allowlist
 * L5 ``tokens``      TLS-style handshake: holder signs, door verifies

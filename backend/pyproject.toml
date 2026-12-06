@@ -1,7 +1,7 @@
 [project]
 name = "vaultkeeper"
 version = "1.0.0"
-description = "A guardrailed access agent on Amazon Bedrock Managed Agents"
+description = "A guardrailed access agent on Amazon Bedrock"
 requires-python = ">=3.12"
 dependencies = ["webauthn>=2.2,<3", "cryptography>=43"]
 

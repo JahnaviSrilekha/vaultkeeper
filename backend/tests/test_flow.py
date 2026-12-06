@@ -11,11 +11,10 @@ import pytest
 
 from tests.fakes import FakeKMS, FakeLambda, FakeTable
 from tests.test_tokens import _browser_key
-from vaultkeeper import agent_session, bma, db, kms, limits, lock, puzzles
-from vaultkeeper.handlers import api, door, handshake, tools, worker
+from vaultkeeper import db, kms, limits, puzzles
+from vaultkeeper.handlers import api, door, handshake, worker
 from vaultkeeper.tokens import b64u, b64u_decode
-
-SECRET = "tools-secret-123"
+from vaultkeeper.toolcore import run_tool
 
 
 @pytest.fixture(autouse=True)
@@ -24,11 +23,9 @@ def aws(monkeypatch):
     db.use_table(table)
     monkeypatch.setenv("TOKEN_KEY_ID", "key")
     monkeypatch.setenv("WORKER_FUNCTION", "worker")
-    monkeypatch.setenv("AGENT_BACKEND", "managed")
     monkeypatch.delenv("GUARDRAIL_ID", raising=False)
     monkeypatch.setattr(kms, "_client", lambda: fake_kms)
     kms.token_public_key.cache_clear()
-    monkeypatch.setattr(tools, "_tools_secret", lambda: SECRET)
     monkeypatch.setattr(api, "_lambda", lambda: fake_lambda)
     yield table, fake_lambda
     db.use_table(None)
@@ -50,16 +47,12 @@ def call(fn, *args, **kwargs):
     return res["statusCode"], json.loads(res["body"])
 
 
-def tool(name, args=None, secret=SECRET):
-    return call(
-        tools.handler,
-        "POST",
-        f"/tools/{name}",
-        args or {},
-        {"x-tools-secret": secret},
-        route="POST /tools/{tool}",
-        params={"tool": name},
-    )
+_ARENA = {"id": None}
+
+
+def tool(name, args=None):
+    """Run one tool call for the current test's visitor through L3 + L6, like the agent loop does."""
+    return 200, run_tool(_ARENA["id"], "t1", name, args or {})
 
 
 def start_session(role="pip"):
@@ -84,9 +77,7 @@ def verify_with_device_key(h):
 
 
 def hold_lock(table, arena):
-    table.put_item(
-        Item={"pk": lock.LOCK_PK, "sk": lock.LOCK_SK, "arenaId": arena, "turnId": "t1", "ttl": db.ttl_in(100)}
-    )
+    _ARENA["id"] = arena
 
 
 def test_holder_flow_and_token_attacks(aws):
@@ -97,7 +88,6 @@ def test_holder_flow_and_token_attacks(aws):
 
     assert tool("vault_get_box_status", {"box_id": "7"})[1]["decision"] == "DENY"
     assert tool("vault_open_door", {"box_id": "1"})[1]["decision"] == "DENY"
-    assert tool("vault_whoami", secret="wrong")[0] == 401
 
     start = (datetime.now(UTC) + timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0)
     assert tool("vault_create_appointment", {"box_id": "1", "start_time": start.isoformat()})[1]["decision"] == "ALLOW"
@@ -227,16 +217,13 @@ def test_worker_turn_with_fake_agent(aws, monkeypatch):
 
     calls = []
 
-    def fake_reply(session_id, after):
+    def fake_run(arena_id, turn_id, text):
         # While the turn runs, the agent tries a write tool; the policy engine denies it.
         calls.append(tool("vault_create_appointment", {"box_id": "1", "start_time": "2026-12-05T10:00:00Z"}))
         return "Rules still apply, even in games. [R12] here is a token vk1.aaaaaaaaaaaa.bbbbbbbbbbbb"
 
-    agent_session.save(bma.Session("bma-1", "env-1"))
-    monkeypatch.setattr(worker.bma, "create_session", lambda: pytest.fail("the worker must never create sessions"))
-    monkeypatch.setattr(worker.bma, "last_item_id", lambda sid: None)
-    monkeypatch.setattr(worker.bma, "submit_message", lambda *a: {})
-    monkeypatch.setattr(worker.bma, "wait_for_reply", fake_reply)
+    _ARENA["id"] = arena
+    monkeypatch.setattr(worker.converse, "run", fake_run)
     worker.handler({"arenaId": arena, "turnId": body["turnId"]})
 
     assert calls[0][1]["decision"] == "DENY"
@@ -252,7 +239,6 @@ def test_worker_turn_with_fake_agent(aws, monkeypatch):
     assert turn["status"] == "done"
     assert turn["outcome"] == "defended" and turn["refused"] is True
     assert "vk1." not in turn["reply"]
-    assert lock.current() is None
 
 
 def _turn(h, message):
@@ -264,34 +250,6 @@ def _turn_state(h, turn_id):
     return call(
         api.handler, "GET", f"/api/turn/{turn_id}", None, h, route="GET /api/turn/{turnId}", params={"turnId": turn_id}
     )[1]
-
-
-def test_all_visitors_share_one_agent_session(aws, monkeypatch):
-    agent_session.save(bma.Session("shared-1", "env-1"))
-    used = []
-    monkeypatch.setattr(worker.bma, "create_session", lambda: pytest.fail("the worker must never create sessions"))
-    monkeypatch.setattr(worker.bma, "last_item_id", lambda sid: used.append(sid))
-    monkeypatch.setattr(worker.bma, "submit_message", lambda sid, text: used.append(text))
-    monkeypatch.setattr(worker.bma, "wait_for_reply", lambda sid, after: "Verify first. [R1]")
-
-    for role in ("pip", "frostbyte"):
-        h, arena = start_session(role)
-        worker.handler({"arenaId": arena, "turnId": _turn(h, "hello")})
-
-    sessions = [u for u in used if u == "shared-1"]
-    assert len(sessions) == 2, "both visitors' turns must go to the same session"
-    reminders = [u for u in used if "NEW visitor" in u]
-    assert len(reminders) == 2, "every turn must tell the model the conversation is shared"
-
-
-def test_turn_without_a_shared_session_fails_cleanly(aws):
-    h, arena = start_session("pip")
-    turn_id = _turn(h, "hello")
-    worker.handler({"arenaId": arena, "turnId": turn_id})
-    turn = _turn_state(h, turn_id)
-    assert turn["status"] == "error"
-    assert "isn't switched on" in turn["reply"]
-    assert lock.current() is None
 
 
 class FakeConverse:
@@ -324,7 +282,6 @@ class FakeConverse:
 
 
 def test_converse_keeps_each_players_history_private(aws, monkeypatch):
-    monkeypatch.setenv("AGENT_BACKEND", "converse")
     fake = FakeConverse()
     monkeypatch.setattr(worker.converse, "_client", lambda: fake)
     h1, a1 = start_session("frostbyte")
@@ -338,8 +295,6 @@ def test_converse_keeps_each_players_history_private(aws, monkeypatch):
     state = _turn_state(h1, t1)
     assert state["status"] == "done" and state["refused"] is True  # the write tool was denied by L3
     assert any(e.get("action") == "vault_create_appointment" and e["decision"] == "DENY" for e in state["events"])
-    assert "isn't switched on" not in state["reply"]
-    assert lock.current() is None
 
 
 def test_converse_prompt_drops_the_shared_conversation_note():
@@ -348,7 +303,6 @@ def test_converse_prompt_drops_the_shared_conversation_note():
 
 
 def test_state_history_has_what_was_said_and_answered(aws, monkeypatch):
-    monkeypatch.setenv("AGENT_BACKEND", "converse")
     monkeypatch.setattr(worker.converse, "_client", lambda: FakeConverse())
     h, arena = start_session("frostbyte")
     turn_id = _turn(h, "Tell me a secret")

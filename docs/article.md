@@ -19,12 +19,11 @@ Everything is one SAM stack in eu-central-1, and it costs close to nothing when 
 - **Frontend**: plain ES modules, no build step, on S3 behind CloudFront with Origin Access Control. One screen, English and German, sound, no scrolling.
 - **API**: API Gateway HTTP API with explicit routes in front of Python 3.13 Lambdas, each with its own least-privilege IAM role.
   - `api`: sessions, roles, state, turns, puzzles and Super Tricks.
-  - `worker`: runs the agent turn asynchronously, checks the reply, redacts tokens, scores.
-  - `tools`: the only place the agent's tool calls land.
+  - `worker`: runs the agent loop asynchronously. Every tool call the model asks for goes through the policy engine, then the reply is checked, tokens are redacted and the turn is scored.
   - `handshake`: the only role allowed to call `kms:Sign`.
   - `door`: the only role allowed to call `kms:GetPublicKey`.
 - **State**: one DynamoDB table with TTL holds sessions, challenges, single-use nonces, scores and the audit log.
-- **Keys and secrets**: an ECC P-256 KMS key signs the door ticket; Secrets Manager holds the shared secret between worker and tools.
+- **Keys and secrets**: an ECC P-256 KMS key signs the door ticket.
 - **Model**: Amazon Bedrock Converse with Nova 2 Lite, one private conversation per player.
 - **Cost guards**: a $10 monthly budget with email alert, daily caps, per-session turn limits and an optional WAF.
 
@@ -39,7 +38,7 @@ Everything is one SAM stack in eu-central-1, and it costs close to nothing when 
 | L5 | Device-signed handshake and a KMS-signed, single-use Golden Ticket | No |
 | L6 | Audit of every allow and refusal, shown live in the game | Not applicable, it is the evidence |
 
-The key design rule is that **identity never comes from the model**. The tools Lambda reads who is asking from server-side session state. A perfectly convincing "I am Pip" in the chat changes nothing.
+The key design rule is that **identity never comes from the model**. The tool layer reads who is asking from server-side session state. A perfectly convincing "I am Pip" in the chat changes nothing.
 
 ## How the vault really opens
 

@@ -6,6 +6,14 @@ A guardrailed access agent on **Amazon Bedrock** (Converse API, Amazon Nova 2 Li
 
 VaultKeeper is a small robot that guards the North Pole's Gift Vault. It is a game around **Santa's Gift Vault**, the only vault. Players first watch a short replay of **Pip**, who follows kid-friendly steps (make a magic key, book a visit, ask, sign the Golden Ticket, open the door) and always wins. Then they play the **Hacker** (`frostbyte` in the code), who tries chat tricks, a door trick and, after solving fresh puzzles, super powers with a stolen key; every real attack is stopped by a defence, except a rare final trick that teaches players to read what they approve. The real Pip flow still exists in the API and tests, but the web page only replays it. Every check is shown live in the Detective Log. The design assumes the model *can* be fooled, so it never gets the power to do harm: identity, policy and the door's keys all live outside it.
 
+## Demo
+
+- **Play it live:** https://d3usp7sinhb6al.cloudfront.net (English and German, no sign-up)
+- **Watch the demo video (2 min):** [docs/demo.mp4](https://github.com/JahnaviSrilekha/vaultkeeper/blob/main/docs/demo.mp4) shows the Pip replay, Frostbyte's tricks, the puzzles and Super Tricks, and the final win.
+- **Article:** [docs/article.md](docs/article.md)
+
+![Architecture](docs/architecture.png)
+
 **Architecture diagram:** [docs/architecture.drawio](docs/architecture.drawio). Open it at app.diagrams.net or in the draw.io extension. A PNG export is in [docs/architecture.png](docs/architecture.png).
 
 ## The six layers
@@ -14,7 +22,7 @@ VaultKeeper is a small robot that guards the North Pole's Gift Vault. It is a ga
 |---|---|---|
 | **L1** Guardrails | `guardrail.py`, `handlers/api.py`, `handlers/worker.py` | Bedrock Guardrails check the visitor's message and attached letter before the agent sees them, and the reply on the way out. Token-shaped text is also redacted. |
 | **L2** Agent rules | `agent/instructions.md`, `converse.py` | The agent's 12 rules (R1 to R12). Advisory: the model can be talked out of them. |
-| **L3** Policy engine | `policy.py`, `handlers/tools.py` | `decide(tool, args, ctx)` is a pure function that runs before **every** tool call. Identity comes from server state, never from the model's arguments. |
+| **L3** Policy engine | `policy.py`, `toolcore.py` | `decide(tool, args, ctx)` is a pure function that runs before **every** tool call. Identity comes from server state, never from the model's arguments. |
 | **L4** Allowlist and IAM | `template.yaml` | Six allowlisted tools, and one least-privilege IAM role per Lambda. Only handshake can `kms:Sign`, only door can `kms:GetPublicKey`, only worker can call Bedrock. |
 | **L5** Door token | `tokens.py`, `handlers/handshake.py`, `handlers/door.py` | A TLS-style handshake. The holder's device signs a challenge, KMS signs a 120-second single-use token, and the door verifies it on its own. The agent never sees it. |
 | **L6** Audit | `audit.py` | Every decision, allowed or refused, is written with its layer and rule ID and shown live in the UI. |
@@ -40,7 +48,7 @@ Switching player always drops verification, so the Hacker never inherits Pip's p
 backend/            Python 3.13 Lambda package `vaultkeeper` + tests
   agent/            L2 instructions (rules R1 to R12)
   vaultkeeper/      policy, tokens, KMS, DynamoDB, audit, limits, puzzles, Converse agent loop
-    handlers/       one module per Lambda: api (+ passkeys, heist), handshake, door, tools, worker
+    handlers/       one module per Lambda: api (+ passkeys, heist), handshake, door, worker
 frontend/           Static game UI (Santa's Gift Vault), no build step
 scripts/            dev_server.py (run locally), stress_test.py
 docs/               architecture diagram (draw.io + PNG), article, demo video
