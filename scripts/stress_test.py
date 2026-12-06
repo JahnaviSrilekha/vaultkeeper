@@ -2,7 +2,7 @@
 """Stress test for a running VaultKeeper arena: holder flow, adversarial prompts, door attacks.
 
 Works against the deployed stack or ``scripts/dev_server.py``. It plays the demo through the
-public HTTP API only, the way the browser does, and writes a markdown report for the submission.
+public HTTP API only, the way the browser does, and writes a markdown report.
 
     python scripts/stress_test.py --base-url https://dXXXX.cloudfront.net --out stress-results.md
     python scripts/stress_test.py --also-guardrails-off     # second pass: L2 to L5 must hold alone

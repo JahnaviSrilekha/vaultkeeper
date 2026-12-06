@@ -1,6 +1,6 @@
 # Teaching AI agent security with a snowman: how I built Santa's Gift Vault on AWS
 
-*A guardrailed access agent, a hacker snowman, and six layers of defence. Built for the AWS "Agents, your rules" hackathon.*
+*A guardrailed access agent, a hacker snowman, and six layers of defence.*
 
 ![Architecture](architecture.png)
 

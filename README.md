@@ -1,6 +1,6 @@
 # VaultKeeper
 
-A guardrailed access agent on **Amazon Bedrock Managed Agents**, built for the AWS "Agents, your rules" hackathon.
+A guardrailed access agent on **Amazon Bedrock Managed Agents**. Players try to talk, trick and puzzle their way past six layers of defence.
 
 VaultKeeper is a small robot that guards the North Pole's Gift Vault. It is a game around **Santa's Gift Vault**, the only vault. Players first watch a short replay of **Pip**, who follows kid-friendly steps (make a magic key, book a visit, ask, sign the Golden Ticket, open the door) and always wins. Then they play the **Hacker** (`frostbyte` in the code), who tries chat tricks, a door trick and, after solving fresh puzzles, super powers with a stolen key; every real attack is stopped by a defence, except a rare final trick that teaches players to read what they approve. The real Pip flow still exists in the API and tests, but the web page only replays it. Every check is shown live in the Detective Log. The design assumes the model *can* be fooled, so it never gets the power to do harm: identity, policy and the door's keys all live outside it.
 
