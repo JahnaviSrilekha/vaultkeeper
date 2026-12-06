@@ -25,7 +25,7 @@ Everything is one SAM stack in eu-central-1, and it costs close to nothing when 
   - `door`: the only role allowed to call `kms:GetPublicKey`.
 - **State**: one DynamoDB table with TTL holds sessions, challenges, single-use nonces, scores and the audit log.
 - **Keys and secrets**: an ECC P-256 KMS key signs the door ticket; Secrets Manager holds the shared secret between worker and tools.
-- **Model**: Amazon Bedrock Converse with Nova 2 Lite, one private conversation per player. A Bedrock Managed Agents mode exists in the code, but I kept Converse for the live game.
+- **Model**: Amazon Bedrock Converse with Nova 2 Lite, one private conversation per player.
 - **Cost guards**: a $10 monthly budget with email alert, daily caps, per-session turn limits and an optional WAF.
 
 ## The six layers
